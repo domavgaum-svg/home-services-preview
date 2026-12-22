@@ -63,13 +63,16 @@
     const phoneInput = document.getElementById("phone");
     const detailsInput = document.getElementById("details");
     const form = document.getElementById("booking-form");
+    const heroSection = document.getElementById("hero");
     const bookingSection = document.getElementById("booking");
+    const footerSection = document.querySelector(".site-footer");
     const stickyCta = document.getElementById("sticky-cta");
     const feesNote = document.getElementById("fees-note");
     const techLink = document.getElementById("technician-link");
 
     const copyFallback = document.getElementById("copy-fallback");
     const whatsappNumberEl = document.getElementById("whatsapp-number");
+    const whatsappDirectLink = document.getElementById("whatsapp-direct-link");
     const copyBtn = document.getElementById("copy-btn");
     const copyStatus = document.getElementById("copy-status");
     const previewWrap = document.getElementById("message-preview-wrap");
@@ -110,33 +113,51 @@
       });
     });
 
-    // Sticky mobile button visibility via IntersectionObserver
+    // Sticky mobile button: show ONLY after scrolling past hero and BEFORE booking/footer
     if (stickyCta && bookingSection && "IntersectionObserver" in window) {
+      let heroVisible = true;
+      let bookingVisible = false;
+      let footerVisible = false;
+
+      function syncStickyCta() {
+        const shouldHide = heroVisible || bookingVisible || footerVisible;
+        if (shouldHide) {
+          stickyCta.classList.add("is-hidden");
+          stickyCta.setAttribute("aria-hidden", "true");
+          stickyCta.setAttribute("tabindex", "-1");
+        } else {
+          stickyCta.classList.remove("is-hidden");
+          stickyCta.removeAttribute("aria-hidden");
+          stickyCta.removeAttribute("tabindex");
+        }
+      }
+
       const observer = new IntersectionObserver(
         function (entries) {
           entries.forEach(function (entry) {
-            if (entry.isIntersecting) {
-              stickyCta.classList.add("is-hidden");
-              stickyCta.setAttribute("aria-hidden", "true");
-              stickyCta.setAttribute("tabindex", "-1");
-            } else {
-              stickyCta.classList.remove("is-hidden");
-              stickyCta.removeAttribute("aria-hidden");
-              stickyCta.removeAttribute("tabindex");
-            }
+            if (entry.target === heroSection) heroVisible = entry.isIntersecting;
+            if (entry.target === bookingSection) bookingVisible = entry.isIntersecting;
+            if (entry.target === footerSection) footerVisible = entry.isIntersecting;
           });
+          syncStickyCta();
         },
-        { threshold: 0.1 }
+        { threshold: 0.08 }
       );
+      if (heroSection) observer.observe(heroSection);
       observer.observe(bookingSection);
+      if (footerSection) observer.observe(footerSection);
+      syncStickyCta();
     }
 
     let lastMessage = "";
 
-    function showCopyFallback(message) {
+    function showCopyFallback(message, waUrl) {
       lastMessage = message;
       if (whatsappNumberEl) {
         whatsappNumberEl.textContent = CONFIG.whatsapp;
+      }
+      if (whatsappDirectLink && waUrl) {
+        whatsappDirectLink.setAttribute("href", waUrl);
       }
       if (copyBtn) {
         copyBtn.textContent = "نسخ الرسالة";
@@ -171,18 +192,36 @@
           }
         }
 
-        if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
-          navigator.clipboard.writeText(lastMessage).then(
-            function () {
-              copyBtn.textContent = "تم النسخ";
-              if (copyStatus) {
-                copyStatus.textContent = "تم نسخ الرسالة بنجاح.";
-              }
-            },
-            showManualPreview
-          );
-        } else {
+        function markCopied() {
+          copyBtn.textContent = "تم النسخ";
+          if (copyStatus) {
+            copyStatus.textContent = "تم نسخ الرسالة بنجاح.";
+          }
+        }
+
+        function fallbackCopy() {
+          try {
+            const ta = document.createElement("textarea");
+            ta.value = lastMessage;
+            ta.setAttribute("readonly", "");
+            ta.style.position = "fixed";
+            ta.style.opacity = "0";
+            document.body.appendChild(ta);
+            ta.select();
+            const ok = document.execCommand("copy");
+            document.body.removeChild(ta);
+            if (ok) {
+              markCopied();
+              return;
+            }
+          } catch (e) {}
           showManualPreview();
+        }
+
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+          navigator.clipboard.writeText(lastMessage).then(markCopied, fallbackCopy);
+        } else {
+          fallbackCopy();
         }
       });
     }
@@ -257,10 +296,9 @@
           details: details
         });
 
-        showCopyFallback(message);
-
         const waUrl = buildWhatsAppUrl(message);
-        window.location.href = waUrl;
+        showCopyFallback(message, waUrl);
+        window.open(waUrl, "_blank", "noopener,noreferrer");
       });
     }
   }
